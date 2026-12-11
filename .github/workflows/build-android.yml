@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or tag to build'
+        required: false
+        default: 'main'
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Expo prebuild (generate native android project)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Decode signing keystore
+        run: |
+          echo "${{ secrets.AGM_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          AGM_KEYSTORE_PASSWORD: ${{ secrets.AGM_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=release.keystore \
+            -Pandroid.injected.signing.store.password="$AGM_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="${{ secrets.AGM_KEYSTORE_ALIAS }}" \
+            -Pandroid.injected.signing.key.password="$AGM_KEYSTORE_PASSWORD"
+
+      - name: Rename APK with version
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          cp android/app/build/outputs/apk/release/app-release.apk "AdGuardMobile-${VERSION}-fork.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AdGuardMobile-android-apk
+          path: AdGuardMobile-*.apk
+          if-no-files-found: error

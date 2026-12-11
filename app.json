@@ -21,8 +21,9 @@
         "backgroundColor": "#0d1f3c"
       },
       "package": "com.samagit.adguardmobile",
-      "versionCode": 10,
-      "predictiveBackGestureEnabled": false
+      "versionCode": 11,
+      "predictiveBackGestureEnabled": false,
+      "signingConfig": "release"
     },
     "web": {
       "favicon": "./assets/favicon.png"
