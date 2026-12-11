@@ -36,7 +36,7 @@ jobs:
 
       - name: Decode signing keystore
         run: |
-          echo "${{ secrets.AGM_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+          echo "${{ secrets.AGM_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -47,7 +47,7 @@ jobs:
           AGM_KEYSTORE_PASSWORD: ${{ secrets.AGM_KEYSTORE_PASSWORD }}
         run: |
           ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=release.keystore \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
             -Pandroid.injected.signing.store.password="$AGM_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="${{ secrets.AGM_KEYSTORE_ALIAS }}" \
             -Pandroid.injected.signing.key.password="$AGM_KEYSTORE_PASSWORD"
