@@ -50,18 +50,49 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Build unsigned release APK (with retry for transient Maven 429)
+      - name: Build unsigned release APK (with retry + Maven mirror for transient 429)
         working-directory: android
         run: |
-          for i in 1 2 3; do
-            if ./gradlew assembleRelease; then
+          # Maven Central intermittently returns 429 to GitHub runners.
+          # Add Google's Maven mirror + a Central mirror via an init script so
+          # plugin/dependency resolution has fallbacks that are not rate-limited.
+          mkdir -p "$RUNNER_TEMP/gradle-init"
+          cat > "$RUNNER_TEMP/gradle-init/mirror.gradle" <<'EOF'
+          allprojects {
+          buildscript {
+          repositories {
+          google()
+          maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+          mavenCentral()
+          gradlePluginPortal()
+          }
+          }
+          repositories {
+          google()
+          maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+          mavenCentral()
+          }
+          }
+          settingsEvaluated { settings ->
+          settings.pluginManagement {
+          repositories {
+          google()
+          maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+          gradlePluginPortal()
+          mavenCentral()
+          }
+          }
+          }
+          EOF
+          for i in 1 2 3 4 5; do
+            if ./gradlew assembleRelease --init-script "$RUNNER_TEMP/gradle-init/mirror.gradle"; then
               echo "Build succeeded on attempt $i"
               exit 0
             fi
             echo "Build failed on attempt $i, retrying in 30s..."
             sleep 30
           done
-          echo "Build failed after 3 attempts"
+          echo "Build failed after 5 attempts"
           exit 1
 
       - name: Strip non-arm64 native libs, then re-sign
