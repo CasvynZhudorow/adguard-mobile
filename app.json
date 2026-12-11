@@ -22,8 +22,7 @@
       },
       "package": "com.samagit.adguardmobile",
       "versionCode": 11,
-      "predictiveBackGestureEnabled": false,
-      "signingConfig": "release"
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
