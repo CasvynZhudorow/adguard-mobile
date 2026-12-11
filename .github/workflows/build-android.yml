@@ -67,19 +67,25 @@ jobs:
       - name: Strip non-arm64 native libs, then re-sign
         run: |
           VERSION=$(node -p "require('./app.json').expo.version")
-          SRC="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          # RN template signs release with the debug keystore by default; find whatever APK gradle produced
+          SRC=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          echo "source APK: $SRC"
           STRIPPED="stripped.apk"
           OUT="AdGuardMobile-${VERSION}-fork-arm64.apk"
-          # 1. strip x86/x86_64/armeabi-v7a libs (unsigned APK, safe to modify)
           cp "$SRC" "$STRIPPED"
+          # 1. remove old signature entries (debug key or none) so re-signing is clean
+          zip -d "$STRIPPED" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' > /dev/null 2>&1 || true
+          # 2. strip x86/x86_64/armeabi-v7a libs, keep only arm64-v8a
           zip -d "$STRIPPED" 'lib/x86/*' 'lib/x86_64/*' 'lib/armeabi-v7a/*' > /dev/null
-          # 2. (re-)sign with v1+v2+v3 so it installs on all Android versions
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" sign \
+          # 3. sign with v1+v2+v3 so it installs on all Android versions
+          BT="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
             --ks "$RUNNER_TEMP/release.keystore" \
             --ks-pass pass:"$AGM_KEYSTORE_PASSWORD" \
             --ks-key-alias "${{ secrets.AGM_KEYSTORE_ALIAS }}" \
             --key-pass pass:"$AGM_KEYSTORE_PASSWORD" \
             --out "$OUT" "$STRIPPED"
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$OUT" | head -5
           ls -la "$OUT"
         env:
           AGM_KEYSTORE_PASSWORD: ${{ secrets.AGM_KEYSTORE_PASSWORD }}
